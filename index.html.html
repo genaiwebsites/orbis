@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orbis Intelligence</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (for compiling JSX in the browser) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Framer Motion -->
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        // Destructure dependencies from global objects loaded via CDN
+        const { useRef, useState, useEffect } = React;
+        const { motion, useScroll, useTransform, useSpring, useMotionValue } = window.Motion;
+
+        // --- Inline Lucide Icons ---
+        // Instead of importing, we define the exact icons used to keep it a single file.
+        const IconWrapper = ({ size = 24, color = "currentColor", className = "", children }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+            {children}
+          </svg>
+        );
+        const Globe = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></IconWrapper>;
+        const Cpu = (props) => <IconWrapper {...props}><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/><path d="M20 9h3"/><path d="M20 14h3"/><path d="M1 9h3"/><path d="M1 14h3"/></IconWrapper>;
+        const Layers = (props) => <IconWrapper {...props}><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></IconWrapper>;
+        const Database = (props) => <IconWrapper {...props}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></IconWrapper>;
+        const MapIcon = (props) => <IconWrapper {...props}><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></IconWrapper>;
+        const ArrowRight = (props) => <IconWrapper {...props}><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></IconWrapper>;
+        const ChevronDown = (props) => <IconWrapper {...props}><polyline points="6 9 12 15 18 9"/></IconWrapper>;
+        const Zap = (props) => <IconWrapper {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></IconWrapper>;
+
+        // Constants from original code
+        const CYAN = "#06b6d4";
+        const EMERALD = "#10b981";
+        const VOID = "#020817";
+
+        const FEATURES = [
+          {
+            icon: Cpu,
+            title: "Intent Classification Engine",
+            description: "Distinguishes between standard topographical queries and predictive spatial modeling to route API calls efficiently.",
+          },
+          {
+            icon: Layers,
+            title: "Dynamic Polygon Deduplication",
+            description: "Automatically resolves overlapping boundary masks and intersecting geometries prior to dashboard rendering.",
+          },
+          {
+            icon: MapIcon,
+            title: "Automated Dashboard Assembly",
+            description: "Compiles map layers, data charts, and executive reporting metrics into a secure single-page application.",
+          },
+          {
+            icon: Database,
+            title: "Enterprise Context Integration",
+            description: "Connects internal data lakes to overlay proprietary business metrics onto public satellite feeds.",
+          },
+        ];
+
+        const WORKFLOW = [
+          {
+            step: "01",
+            title: "Request Sanitization",
+            description: "The engine standardizes your text input, extracting exact spatial coordinates, timeframes, and objects of interest.",
+          },
+          {
+            step: "02",
+            title: "Spatial Routing",
+            description: "Tasks are distributed to specialized agents that fetch raw imagery and perform object detection algorithms.",
+          },
+          {
+            step: "03",
+            title: "Asset Formatting",
+            description: "Raw numerical arrays are converted into standardized, optimized spatial data formats.",
+          },
+          {
+            step: "04",
+            title: "UI Compilation",
+            description: "The pipeline dynamically injects the formatted data into React components, generating your interactive environment.",
+          },
+        ];
+
+        const GEOJSON_LINES = [
+          `{`,
+          `  "type": "FeatureCollection",`,
+          `  "features": [{`,
+          `    "type": "Feature",`,
+          `    "geometry": {`,
+          `      "type": "Polygon",`,
+          `      "coordinates": [[`,
+          `        [-73.935, 40.730],`,
+          `        [-73.929, 40.730],`,
+          `        [-73.921, 40.733],`,
+          `        [-73.918, 40.740],`,
+          `        [-73.924, 40.746]`,
+          `      ]]`,
+          `    },`,
+          `    "properties": {`,
+          `      "anomaly_score": 0.87,`,
+          `      "terrain_class": "urban_dense",`,
+          `      "satellite_ts": "2024-03-12T08:22:11Z"`,
+          `    }`,
+          `  }]`,
+          `}`,
+        ];
+
+        /* ── Animated Canvas Background ── */
+        function TopoCanvas({ scrollProgress }) {
+          const canvasRef = useRef(null);
+          const animRef = useRef(null);
+
+          useEffect(() => {
+            const canvas = canvasRef.current;
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+
+            const resize = () => {
+              canvas.width = window.innerWidth;
+              canvas.height = window.innerHeight;
+            };
+            resize();
+            window.addEventListener("resize", resize);
+
+            const draw = (ts) => {
+              const t = ts * 0.0003;
+              const sp = scrollProgress.get();
+              const W = canvas.width;
+              const H = canvas.height;
+
+              ctx.clearRect(0, 0, W, H);
+              ctx.fillStyle = VOID;
+              ctx.fillRect(0, 0, W, H);
+
+              // Topo lines
+              for (let l = 0; l < 20; l++) {
+                const progress = l / 20;
+                const alpha = Math.max(0, (1 - sp * 2.2) * (0.03 + progress * 0.07));
+                if (alpha <= 0) continue;
+
+                ctx.beginPath();
+                ctx.strokeStyle = `rgba(6,182,212,${alpha})`;
+                ctx.lineWidth = 0.7;
+
+                const pts = 240;
+                for (let i = 0; i <= pts; i++) {
+                  const px = (i / pts) * W;
+                  const nx = (i / pts) * 4.5;
+                  const wave =
+                    Math.sin(nx * 1.1 + t * 0.9 + l * 0.45) * 55 +
+                    Math.sin(nx * 2.8 - t * 0.6 + l * 0.6) * 28 +
+                    Math.sin(nx * 0.6 + t * 0.25) * 75 +
+                    Math.cos(progress * 2 + t * 0.5) * 35;
+
+                  const py = H * 0.08 + progress * H * 0.84 + wave * (1 - sp * 0.7);
+                  i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+              }
+
+              // Grid overlay
+              const gridAlpha = Math.max(0, 0.04 - sp * 0.05);
+              if (gridAlpha > 0) {
+                ctx.strokeStyle = `rgba(6,182,212,${gridAlpha})`;
+                ctx.lineWidth = 0.5;
+                for (let x = 0; x < W; x += 56) {
+                  ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+                }
+                for (let y = 0; y < H; y += 56) {
+                  ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+                }
+              }
+
+              // Center glow orb
+              const orbAlpha = Math.max(0, 0.15 - sp * 0.18);
+              if (orbAlpha > 0) {
+                const pulse = 1 + Math.sin(t * 1.8) * 0.12;
+                const grd = ctx.createRadialGradient(W * 0.5, H * 0.44, 0, W * 0.5, H * 0.44, 450 * pulse);
+                grd.addColorStop(0, `rgba(6,182,212,${orbAlpha})`);
+                grd.addColorStop(0.45, `rgba(16,185,129,${orbAlpha * 0.35})`);
+                grd.addColorStop(1, "transparent");
+                ctx.fillStyle = grd;
+                ctx.fillRect(0, 0, W, H);
+              }
+
+              animRef.current = requestAnimationFrame(draw);
+            };
+
+            animRef.current = requestAnimationFrame(draw);
+            return () => {
+              cancelAnimationFrame(animRef.current);
+              window.removeEventListener("resize", resize);
+            };
+          }, []);
+
+          return (
+            <canvas ref={canvasRef} className="fixed inset-0 w-full h-full" style={{ zIndex: 0 }} />
+          );
+        }
+
+        /* ── Magnetic Button ── */
+        function MagneticButton({ children, style, className }) {
+          const ref = useRef(null);
+          const x = useMotionValue(0);
+          const y = useMotionValue(0);
+          const sx = useSpring(x, { stiffness: 150, damping: 15 });
+          const sy = useSpring(y, { stiffness: 150, damping: 15 });
+
+          return (
+            <motion.button
+              ref={ref}
+              style={{ x: sx, y: sy, ...style }}
+              onMouseMove={(e) => {
+                const r = ref.current.getBoundingClientRect();
+                x.set((e.clientX - r.left - r.width / 2) * 0.3);
+                y.set((e.clientY - r.top - r.height / 2) * 0.3);
+              }}
+              onMouseLeave={() => { x.set(0); y.set(0); }}
+              whileTap={{ scale: 0.97 }}
+              className={className}
+            >
+              {children}
+            </motion.button>
+          );
+        }
+
+        /* ── Feature Card with cursor glow ── */
+        function FeatureCard({ icon: Icon, title, description, index }) {
+          const ref = useRef(null);
+          const [glow, setGlow] = useState({ x: 0, y: 0, on: false });
+
+          return (
+            <motion.div
+              ref={ref}
+              initial={{ opacity: 0, y: 50 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-80px" }}
+              transition={{ duration: 0.7, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] }}
+              whileHover={{ scale: 1.02, rotateX: -2, rotateY: 2 }}
+              onMouseMove={(e) => {
+                const r = ref.current.getBoundingClientRect();
+                setGlow({ x: e.clientX - r.left, y: e.clientY - r.top, on: true });
+              }}
+              onMouseLeave={() => setGlow((g) => ({ ...g, on: false }))}
+              className="relative rounded-2xl p-8 overflow-hidden"
+              style={{
+                background: "linear-gradient(135deg, rgba(255,255,255,0.035) 0%, rgba(255,255,255,0.01) 100%)",
+                border: "1px solid rgba(6,182,212,0.12)",
+                backdropFilter: "blur(14px)",
+                transformStyle: "preserve-3d",
+                perspective: "1000px",
+              }}
+            >
+              {/* Radial spotlight follows cursor */}
+              <div
+                className="absolute inset-0 pointer-events-none transition-opacity duration-300"
+                style={{
+                  opacity: glow.on ? 1 : 0,
+                  background: `radial-gradient(500px circle at ${glow.x}px ${glow.y}px, rgba(6,182,212,0.13), rgba(16,185,129,0.05) 40%, transparent 65%)`,
+                }}
+              />
+              {/* Border spotlight */}
+              <div
+                className="absolute inset-[-1px] rounded-2xl pointer-events-none transition-opacity duration-300"
+                style={{
+                  opacity: glow.on ? 1 : 0,
+                  background: `radial-gradient(280px circle at ${glow.x}px ${glow.y}px, rgba(6,182,212,0.3), transparent 55%)`,
+                  mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+                  maskComposite: "xor",
+                  padding: "1px",
+                }}
+              />
+
+              <div className="relative z-10">
+                <div
+                  className="w-11 h-11 rounded-xl flex items-center justify-center mb-6"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(6,182,212,0.18), rgba(16,185,129,0.08))",
+                    border: "1px solid rgba(6,182,212,0.25)",
+                  }}
+                >
+                  <Icon size={20} color={CYAN} />
+                </div>
+                <h3
+                  className="text-[17px] font-semibold text-white mb-3 tracking-tight"
+                  style={{ fontFamily: "'Syne', sans-serif" }}
+                >
+                  {title}
+                </h3>
+                <p className="text-slate-400 text-sm leading-relaxed">{description}</p>
+              </div>
+            </motion.div>
+          );
+        }
+
+        /* ── Nav ── */
+        function Nav({ scrollYProgress }) {
+          const bg = useTransform(scrollYProgress, [0, 0.04], ["rgba(2,8,23,0)", "rgba(2,8,23,0.88)"]);
+          const border = useTransform(scrollYProgress, [0, 0.04], ["rgba(6,182,212,0)", "rgba(6,182,212,0.09)"]);
+
+          return (
+            <motion.nav
+              style={{ backgroundColor: bg, borderBottomColor: border }}
+              className="fixed top-0 left-0 right-0 z-50 px-8 py-4 flex items-center justify-between border-b backdrop-blur-2xl"
+            >
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="w-7 h-7 rounded-lg flex items-center justify-center"
+                  style={{ background: "linear-gradient(135deg, #06b6d4, #10b981)" }}
+                >
+                  <Globe size={13} color="white" />
+                </div>
+                <span className="text-white font-bold text-sm tracking-wider" style={{ fontFamily: "'Syne', sans-serif" }}>
+                  ORBIS
+                </span>
+              </div>
+
+              <div className="hidden md:flex items-center gap-8">
+                {["Platform", "Architecture", "Capabilities", "Enterprise"].map((item) => (
+                  <button key={item} className="text-slate-400 hover:text-white text-xs tracking-wide transition-colors">
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                className="text-xs font-medium px-4 py-2 rounded-lg text-cyan-400 hover:text-white transition-colors"
+                style={{ border: "1px solid rgba(6,182,212,0.3)", background: "rgba(6,182,212,0.05)" }}
+              >
+                Request Access
+              </button>
+            </motion.nav>
+          );
+        }
+
+        /* ── Hero ── */
+        function HeroSection({ scrollYProgress }) {
+          const opacity = useTransform(scrollYProgress, [0, 0.22], [1, 0]);
+          const y = useTransform(scrollYProgress, [0, 0.28], [0, 90]);
+          const scale = useTransform(scrollYProgress, [0, 0.25], [1, 0.93]);
+
+          const stagger = { hidden: {}, visible: { transition: { staggerChildren: 0.13 } } };
+          const item = {
+            hidden: { opacity: 0, y: 30 },
+            visible: { opacity: 1, y: 0, transition: { duration: 0.9, ease: [0.16, 1, 0.3, 1] } },
+          };
+
+          return (
+            <section className="relative min-h-screen flex items-center justify-center px-6">
+              <motion.div style={{ opacity, y, scale }} className="relative z-10 max-w-4xl mx-auto text-center">
+                <motion.div variants={stagger} initial="hidden" animate="visible">
+                  {/* Badge */}
+                  <motion.div variants={item} className="mb-7 flex justify-center">
+                    <span
+                      className="inline-flex items-center gap-2 text-[11px] tracking-[0.22em] uppercase px-4 py-2 rounded-full"
+                      style={{ color: CYAN, background: "rgba(6,182,212,0.07)", border: "1px solid rgba(6,182,212,0.18)" }}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: CYAN }} />
+                      Geospatial AI Platform
+                    </span>
+                  </motion.div>
+
+                  {/* Headline */}
+                  <motion.h1
+                    variants={item}
+                    className="text-[68px] md:text-[82px] lg:text-[96px] font-bold tracking-tight leading-[0.95] mb-8"
+                    style={{ fontFamily: "'Syne', sans-serif" }}
+                  >
+                    <span className="text-white block">Geospatial</span>
+                    <span
+                      className="block"
+                      style={{
+                        background: "linear-gradient(125deg, #06b6d4 0%, #10b981 50%, #06b6d4 100%)",
+                        backgroundSize: "200% auto",
+                        WebkitBackgroundClip: "text",
+                        WebkitTextFillColor: "transparent",
+                        animation: "shimmer 5s linear infinite",
+                      }}
+                    >
+                      intelligence,
+                    </span>
+                    <span className="text-white block">translated.</span>
+                  </motion.h1>
+
+                  {/* Sub */}
+                  <motion.p
+                    variants={item}
+                    className="text-lg md:text-xl text-slate-400 mb-12 max-w-2xl mx-auto leading-relaxed"
+                  >
+                    Transform natural language into deployment-ready spatial dashboards. Query satellite datasets, detect anomalies, and visualize terrain data instantly — without engineering custom GIS pipelines.
+                  </motion.p>
+
+                  {/* Buttons */}
+                  <motion.div variants={item} className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                    <MagneticButton
+                      className="group relative px-7 py-3.5 rounded-xl font-semibold text-sm text-white flex items-center gap-2 overflow-hidden"
+                      style={{
+                        background: "linear-gradient(135deg, #06b6d4, #10b981)",
+                        boxShadow: "0 0 50px rgba(6,182,212,0.3), 0 0 100px rgba(6,182,212,0.1)",
+                      }}
+                    >
+                      Initialize Workspace
+                      <div className="group-hover:translate-x-0.5 transition-transform">
+                          <ArrowRight size={14} />
+                      </div>
+                    </MagneticButton>
+
+                    <MagneticButton
+                      className="px-7 py-3.5 rounded-xl font-semibold text-sm text-slate-300 hover:text-white transition-colors"
+                      style={{
+                        background: "rgba(255,255,255,0.035)",
+                        border: "1px solid rgba(255,255,255,0.09)",
+                      }}
+                    >
+                      View Architecture
+                    </MagneticButton>
+                  </motion.div>
+                </motion.div>
+
+                {/* Scroll hint */}
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 2.2 }}
+                  className="absolute -bottom-28 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2"
+                >
+                  <span className="text-slate-600 text-[10px] tracking-[0.3em] uppercase">Explore</span>
+                  <motion.div animate={{ y: [0, 8, 0] }} transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}>
+                    <ChevronDown size={15} color="rgba(148,163,184,0.5)" />
+                  </motion.div>
+                </motion.div>
+              </motion.div>
+            </section>
+          );
+        }
+
+        /* ── Stats Bar ── */
+        function StatsBar() {
+          const stats = [
+            { val: "< 200ms", label: "Query latency" },
+            { val: "99.99%", label: "Uptime SLA" },
+            { val: "500TB+", label: "Satellite data" },
+            { val: "SOC 2", label: "Type II certified" },
+          ];
+
+          return (
+            <section className="relative py-20 px-6">
+              <div className="max-w-5xl mx-auto">
+                <motion.div
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.8 }}
+                  className="rounded-2xl p-10 grid grid-cols-2 md:grid-cols-4 gap-8"
+                  style={{
+                    background: "rgba(6,182,212,0.03)",
+                    border: "1px solid rgba(6,182,212,0.09)",
+                    backdropFilter: "blur(10px)",
+                  }}
+                >
+                  {stats.map((s, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, y: 15 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true }}
+                      transition={{ delay: i * 0.1, duration: 0.6 }}
+                      className="text-center"
+                    >
+                      <div
+                        className="text-3xl font-bold mb-1"
+                        style={{
+                          fontFamily: "'Syne', sans-serif",
+                          background: "linear-gradient(135deg, #06b6d4, #10b981)",
+                          WebkitBackgroundClip: "text",
+                          WebkitTextFillColor: "transparent",
+                        }}
+                      >
+                        {s.val}
+                      </div>
+                      <div className="text-slate-500 text-xs tracking-wide">{s.label}</div>
+                    </motion.div>
+                  ))}
+                </motion.div>
+              </div>
+            </section>
+          );
+        }
+
+        /* ── Architecture (Code → Map reveal) ── */
+        function ArchitectureSection() {
+          const ref = useRef(null);
+          const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+
+          const codeOp = useTransform(scrollYProgress, [0.25, 0.48], [1, 0]);
+          const codeY = useTransform(scrollYProgress, [0.25, 0.52], [0, 70]);
+          const mapOp = useTransform(scrollYProgress, [0.48, 0.68], [0, 1]);
+          const mapY = useTransform(scrollYProgress, [0.44, 0.68], [-50, 0]);
+
+          return (
+            <section ref={ref} className="relative px-6" style={{ minHeight: "220vh" }}>
+              <div className="sticky top-0 h-screen flex items-center">
+                <div className="max-w-7xl mx-auto w-full grid md:grid-cols-2 gap-16 items-center">
+                  {/* Text */}
+                  <motion.div
+                    initial={{ opacity: 0, x: -40 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.9 }}
+                  >
+                    <span className="text-[10px] tracking-[0.28em] text-cyan-500 uppercase font-medium mb-5 block">
+                      Architecture
+                    </span>
+                    <h2
+                      className="text-5xl md:text-6xl font-bold text-white tracking-tight leading-[1.03] mb-8"
+                      style={{ fontFamily: "'Syne', sans-serif" }}
+                    >
+                      Bypassing the<br />processing<br />bottleneck.
+                    </h2>
+                    <p className="text-slate-400 text-sm leading-relaxed max-w-sm mb-4">
+                      Traditional geospatial analysis requires specialized engineering and fragmented data processing. Our architecture resolves this by interpreting your exact analytical intent — whether descriptive terrain mapping or diagnostic anomaly detection.
+                    </p>
+                    <p className="text-slate-500 text-sm leading-relaxed max-w-sm">
+                      The system routes queries directly to satellite endpoints, executes dynamic spatial deduplication, and compiles the final output into a clean, interactive mapping environment.
+                    </p>
+                  </motion.div>
+
+                  {/* Animated panel */}
+                  <div className="relative" style={{ height: 440 }}>
+                    {/* GeoJSON panel */}
+                    <motion.div
+                      style={{ opacity: codeOp, y: codeY }}
+                      className="absolute inset-0 rounded-2xl overflow-hidden"
+                    >
+                      <div
+                        style={{
+                          height: "100%",
+                          background: "rgba(2,8,23,0.92)",
+                          border: "1px solid rgba(239,68,68,0.18)",
+                          backdropFilter: "blur(18px)",
+                          borderRadius: 16,
+                        }}
+                      >
+                        <div className="flex items-center gap-2 px-5 py-4" style={{ borderBottom: "1px solid rgba(239,68,68,0.1)" }}>
+                          <div className="w-3 h-3 rounded-full" style={{ background: "rgba(239,68,68,0.6)" }} />
+                          <div className="w-3 h-3 rounded-full" style={{ background: "rgba(245,158,11,0.6)" }} />
+                          <div className="w-3 h-3 rounded-full" style={{ background: "rgba(71,85,105,0.6)" }} />
+                          <span className="text-slate-500 text-xs ml-2 font-mono">raw_output.geojson</span>
+                          <span className="ml-auto text-xs text-red-400/60">unprocessed</span>
+                        </div>
+                        <div className="p-5 font-mono text-xs overflow-hidden">
+                          {GEOJSON_LINES.map((line, i) => (
+                            <motion.div
+                              key={i}
+                              initial={{ opacity: 0, x: -8 }}
+                              whileInView={{ opacity: 1, x: 0 }}
+                              viewport={{ once: true }}
+                              transition={{ delay: i * 0.035, duration: 0.3 }}
+                              className="leading-[1.7]"
+                              style={{
+                                color:
+                                  line.includes('"type"') || line.includes('"features"') || line.includes('"geometry"') || line.includes('"properties"')
+                                    ? "#06b6d4"
+                                    : line.includes(':') && !line.includes('[') && !line.includes(']')
+                                    ? "#10b981"
+                                    : "rgba(148,163,184,0.7)",
+                              }}
+                            >
+                              {line}
+                            </motion.div>
+                          ))}
+                        </div>
+                      </div>
+                    </motion.div>
+
+                    {/* Map dashboard panel */}
+                    <motion.div
+                      style={{ opacity: mapOp, y: mapY }}
+                      className="absolute inset-0"
+                    >
+                      <div
+                        style={{
+                          height: "100%",
+                          background: "rgba(2,8,23,0.96)",
+                          border: "1px solid rgba(6,182,212,0.22)",
+                          backdropFilter: "blur(18px)",
+                          borderRadius: 16,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          className="flex items-center justify-between px-5 py-4"
+                          style={{ borderBottom: "1px solid rgba(6,182,212,0.1)" }}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: CYAN }} />
+                            <span className="text-cyan-400 text-xs font-mono">spatial_dashboard.live</span>
+                          </div>
+                          <span className="text-slate-600 text-xs font-mono">anomaly_score: 0.87</span>
+                        </div>
+
+                        <div className="p-5">
+                          {/* Map viz */}
+                          <div
+                            className="relative rounded-xl overflow-hidden mb-4"
+                            style={{ height: 220, background: "rgba(6,182,212,0.03)", border: "1px solid rgba(6,182,212,0.08)" }}
+                          >
+                            <svg width="100%" height="100%" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice">
+                              {[...Array(10)].map((_, i) => (
+                                <line key={`v${i}`} x1={i * 44} y1="0" x2={i * 44} y2="220" stroke="rgba(6,182,212,0.05)" strokeWidth="1" />
+                              ))}
+                              {[...Array(7)].map((_, i) => (
+                                <line key={`h${i}`} x1="0" y1={i * 36} x2="400" y2={i * 36} stroke="rgba(6,182,212,0.05)" strokeWidth="1" />
+                              ))}
+                              <motion.polygon
+                                points="170,65 240,58 275,85 258,130 185,138 148,102"
+                                fill="rgba(6,182,212,0.12)"
+                                stroke="rgba(6,182,212,0.65)"
+                                strokeWidth="1.5"
+                                initial={{ opacity: 0, scale: 0.8 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                transition={{ duration: 0.6, delay: 0.2 }}
+                              />
+                              <motion.circle
+                                cx="211" cy="98" r="5"
+                                fill={CYAN}
+                                animate={{ r: [5, 22, 5], opacity: [1, 0, 1] }}
+                                transition={{ duration: 3, repeat: Infinity }}
+                              />
+                              <circle cx="211" cy="98" r="4" fill={CYAN} />
+                              <text x="218" y="93" fill="rgba(6,182,212,0.8)" fontSize="9" fontFamily="monospace">anomaly: 0.87</text>
+                            </svg>
+                          </div>
+
+                          {/* Metric chips */}
+                          <div className="grid grid-cols-3 gap-3">
+                            {[["Terrain", "urban_dense"], ["UTC", "08:22:11"], ["Confidence", "97.4%"]].map(([label, val], i) => (
+                              <motion.div
+                                key={i}
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: 0.5 + i * 0.1 }}
+                                className="rounded-xl p-3"
+                                style={{ background: "rgba(6,182,212,0.05)", border: "1px solid rgba(6,182,212,0.1)" }}
+                              >
+                                <div className="text-slate-500 text-[10px] mb-1">{label}</div>
+                                <div className="text-cyan-400 text-xs font-mono font-medium">{val}</div>
+                              </motion.div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          );
+        }
+
+        /* ── Features Grid ── */
+        function FeaturesSection() {
+          return (
+            <section className="relative py-40 px-6">
+              <div className="max-w-6xl mx-auto">
+                <motion.div
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.8 }}
+                  className="mb-20"
+                >
+                  <span className="text-[10px] tracking-[0.28em] text-cyan-500 uppercase font-medium mb-5 block">
+                    Core Capabilities
+                  </span>
+                  <h2
+                    className="text-5xl md:text-6xl font-bold text-white tracking-tight leading-[1.03] max-w-lg"
+                    style={{ fontFamily: "'Syne', sans-serif" }}
+                  >
+                    Built for analytical precision.
+                  </h2>
+                </motion.div>
+
+                <div className="grid md:grid-cols-2 gap-5">
+                  {FEATURES.map((f, i) => <FeatureCard key={i} {...f} index={i} />)}
+                </div>
+              </div>
+            </section>
+          );
+        }
+
+        /* ── Workflow ── */
+        function WorkflowSection() {
+          const ref = useRef(null);
+          const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.35"] });
+          const scaleY = useSpring(scrollYProgress, { stiffness: 55, damping: 20 });
+
+          return (
+            <section ref={ref} className="relative py-40 px-6">
+              <div className="max-w-5xl mx-auto">
+                <motion.div
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.8 }}
+                  className="mb-24"
+                >
+                  <span className="text-[10px] tracking-[0.28em] text-cyan-500 uppercase font-medium mb-5 block">
+                    Data Flow
+                  </span>
+                  <h2
+                    className="text-5xl md:text-6xl font-bold text-white tracking-tight leading-[1.03]"
+                    style={{ fontFamily: "'Syne', sans-serif" }}
+                  >
+                    The technical<br />workflow.
+                  </h2>
+                </motion.div>
+
+                <div className="relative">
+                  {/* Track */}
+                  <div className="absolute left-0 top-0 bottom-0 w-px" style={{ background: "rgba(6,182,212,0.1)" }} />
+                  {/* Glowing fill line */}
+                  <motion.div
+                    className="absolute left-0 top-0 w-px origin-top"
+                    style={{
+                      scaleY,
+                      height: "100%",
+                      background: "linear-gradient(to bottom, #06b6d4, #10b981)",
+                      boxShadow: "0 0 14px rgba(6,182,212,0.9), 0 0 35px rgba(6,182,212,0.3)",
+                    }}
+                  />
+
+                  {WORKFLOW.map((item, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, x: -20 }}
+                      whileInView={{ opacity: 1, x: 0 }}
+                      viewport={{ once: true, margin: "-100px" }}
+                      transition={{ duration: 0.7, delay: i * 0.05 }}
+                      className="pl-12 pb-20 relative"
+                    >
+                      {/* Dot */}
+                      <motion.div
+                        initial={{ scale: 0 }}
+                        whileInView={{ scale: 1 }}
+                        viewport={{ once: true }}
+                        transition={{ duration: 0.4, delay: i * 0.1 + 0.2 }}
+                        className="absolute left-0 top-1.5 w-2 h-2 rounded-full -translate-x-[3.5px]"
+                        style={{ background: CYAN, boxShadow: `0 0 12px ${CYAN}, 0 0 4px ${CYAN}` }}
+                      />
+
+                      <motion.div
+                        initial={{ color: "rgba(100,116,139,0.4)" }}
+                        whileInView={{ color: "#f8fafc" }}
+                        viewport={{ once: true, margin: "-130px" }}
+                        transition={{ duration: 0.7 }}
+                      >
+                        <span className="text-[10px] tracking-widest text-cyan-600 font-mono mb-2 block">
+                          {item.step}
+                        </span>
+                        <h3
+                          className="text-2xl font-semibold mb-3 tracking-tight"
+                          style={{ fontFamily: "'Syne', sans-serif" }}
+                        >
+                          {item.title}
+                        </h3>
+                        <p className="text-slate-400 text-sm leading-relaxed max-w-lg">
+                          {item.description}
+                        </p>
+                      </motion.div>
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          );
+        }
+
+        /* ── CTA ── */
+        function CTASection() {
+          return (
+            <section className="relative py-48 px-6 overflow-hidden">
+              <div
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                style={{
+                  width: 900,
+                  height: 500,
+                  background: "radial-gradient(ellipse, rgba(6,182,212,0.09) 0%, rgba(16,185,129,0.05) 40%, transparent 70%)",
+                  filter: "blur(50px)",
+                }}
+              />
+
+              <motion.div
+                initial={{ opacity: 0, y: 50 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
+                className="relative z-10 max-w-3xl mx-auto text-center"
+              >
+                <h2
+                  className="text-6xl md:text-7xl font-bold text-white tracking-tight leading-[0.95] mb-8"
+                  style={{ fontFamily: "'Syne', sans-serif" }}
+                >
+                  Deploy your first<br />spatial environment.
+                </h2>
+
+                <p className="text-slate-400 text-lg mb-16 leading-relaxed">
+                  Connect your data. Query the globe. Get answers.
+                </p>
+
+                <MagneticButton
+                  className="group inline-flex items-center gap-3 px-10 py-5 rounded-2xl font-semibold text-base text-white"
+                  style={{
+                    background: "linear-gradient(135deg, rgba(6,182,212,0.12), rgba(16,185,129,0.08))",
+                    border: "1px solid rgba(6,182,212,0.35)",
+                    boxShadow: "0 0 80px rgba(6,182,212,0.12), inset 0 1px 0 rgba(255,255,255,0.04)",
+                  }}
+                >
+                  <Zap size={17} color={CYAN} />
+                  Request API Access
+                  <div className="group-hover:translate-x-0.5 transition-transform">
+                      <ArrowRight size={15} color={CYAN} />
+                  </div>
+                </MagneticButton>
+
+                <p className="mt-10 text-slate-600 text-xs tracking-wide">
+                  Enterprise security · SOC 2 Type II · 24/7 SRE coverage
+                </p>
+              </motion.div>
+            </section>
+          );
+        }
+
+        /* ── Footer line ── */
+        function Footer() {
+          return (
+            <footer className="relative px-8 py-8 border-t" style={{ borderColor: "rgba(6,182,212,0.07)" }}>
+              <div className="max-w-7xl mx-auto flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div
+                    className="w-5 h-5 rounded-md flex items-center justify-center"
+                    style={{ background: "linear-gradient(135deg, #06b6d4, #10b981)" }}
+                  >
+                    <Globe size={10} color="white" />
+                  </div>
+                  <span className="text-slate-600 text-xs" style={{ fontFamily: "'Syne', sans-serif" }}>ORBIS</span>
+                </div>
+                <span className="text-slate-700 text-xs">© 2024 Orbis Intelligence, Inc.</span>
+              </div>
+            </footer>
+          );
+        }
+
+        /* ── Root ── */
+        function App() {
+          const { scrollYProgress } = useScroll();
+
+          return (
+            <>
+              <style>{`
+                @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400&display=swap');
+                *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+                html { scroll-behavior: smooth; }
+                body {
+                  background: ${VOID};
+                  color: #f8fafc;
+                  font-family: -apple-system, 'Inter', system-ui, sans-serif;
+                  overflow-x: hidden;
+                  -webkit-font-smoothing: antialiased;
+                }
+                ::-webkit-scrollbar { width: 3px; }
+                ::-webkit-scrollbar-track { background: ${VOID}; }
+                ::-webkit-scrollbar-thumb { background: rgba(6,182,212,0.25); border-radius: 2px; }
+                @keyframes shimmer {
+                  0% { background-position: 0% center; }
+                  100% { background-position: 200% center; }
+                }
+              `}</style>
+
+              <div className="relative overflow-x-hidden">
+                <TopoCanvas scrollProgress={scrollYProgress} />
+                <Nav scrollYProgress={scrollYProgress} />
+
+                <div className="relative z-10">
+                  <HeroSection scrollYProgress={scrollYProgress} />
+                  <StatsBar />
+                  <ArchitectureSection />
+                  <FeaturesSection />
+                  <WorkflowSection />
+                  <CTASection />
+                  <Footer />
+                </div>
+              </div>
+            </>
+          );
+        }
+
+        // Render the app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
